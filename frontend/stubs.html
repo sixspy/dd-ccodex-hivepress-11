@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>空桩与互斥 · hivepress</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand">蜂场<span>hivepress</span></div>
+      <nav class="nav" id="nav"></nav>
+      <div>
+        <span id="who" class="muted"></span>
+        <button class="secondary" id="logout" type="button">退出</button>
+      </div>
+    </div>
+
+    <div class="grid two">
+      <div class="card">
+        <h2>折光仪空桩</h2>
+        <p class="muted">未接通时禁止用本地缓存糖度顶替实测采样。</p>
+        <div id="optics" class="hero-note">…</div>
+        <label>接通</label>
+        <select id="optics_linked"><option value="1">接通</option><option value="0">断开</option></select>
+        <label>最近糖度</label><input id="last_brix" type="number" step="0.1" value="81" />
+        <div class="row"><button id="saveOptics">保存折光仪</button></div>
+      </div>
+      <div class="card">
+        <h2>蜂箱湿度计空桩</h2>
+        <p class="muted">开摇蜜场次前须接通；禁止用缓存湿度糊弄开场闸。</p>
+        <div id="humid" class="hero-note">…</div>
+        <label>接通</label>
+        <select id="humid_linked"><option value="1">接通</option><option value="0">断开</option></select>
+        <label>最近相对湿度</label><input id="last_rh" type="number" step="0.1" value="55" />
+        <div class="row"><button id="saveHumid">保存湿度计</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>写口互斥</h2>
+      <div class="row">
+        <div>
+          <label>锁名</label>
+          <input id="lock_name" value="drum:1" />
+        </div>
+        <button id="acq">抢锁</button>
+        <button class="secondary" id="rel">释放</button>
+      </div>
+      <h3>持锁</h3>
+      <table>
+        <thead><tr><th>锁</th><th>持有人</th><th>世代</th><th>到期</th></tr></thead>
+        <tbody id="holders"></tbody>
+      </table>
+      <h3>痕迹</h3>
+      <table>
+        <thead><tr><th>锁</th><th>人</th><th>结果</th><th>时间</th></tr></thead>
+        <tbody id="traces"></tbody>
+      </table>
+    </div>
+  </div>
+  <script src="/assets/app.js"></script>
+  <script>
+    if (!HP.requireAuth()) throw 0;
+    HP.mountNav("stubs");
+
+    async function refresh() {
+      const optics = await HP.api("/api/stubs/optics");
+      const humid = await HP.api("/api/stubs/humid");
+      const mx = await HP.api("/api/mutex");
+      document.getElementById("optics").textContent = `linked=${optics.linked} · brix=${optics.last_brix ?? "-"} · ${optics.updated_at || ""}`;
+      document.getElementById("humid").textContent = `linked=${humid.linked} · rh=${humid.last_rh ?? "-"} · ${humid.updated_at || ""}`;
+      document.getElementById("optics_linked").value = optics.linked ? "1" : "0";
+      document.getElementById("humid_linked").value = humid.linked ? "1" : "0";
+      if (optics.last_brix != null) document.getElementById("last_brix").value = optics.last_brix;
+      if (humid.last_rh != null) document.getElementById("last_rh").value = humid.last_rh;
+      document.getElementById("holders").innerHTML = (mx.holders || [])
+        .map(
+          (h) =>
+            `<tr><td>${HP.escapeHtml(h.lock_name)}</td><td>${HP.escapeHtml(h.holder)}</td><td>${h.generation}</td><td>${HP.escapeHtml((h.expires_at || "").slice(0, 19))}</td></tr>`
+        )
+        .join("");
+      document.getElementById("traces").innerHTML = (mx.traces || [])
+        .map(
+          (t) =>
+            `<tr><td>${HP.escapeHtml(t.lock_name)}</td><td>${HP.escapeHtml(t.actor)}</td><td>${HP.escapeHtml(t.outcome)}</td><td>${HP.escapeHtml((t.created_at || "").slice(0, 19))}</td></tr>`
+        )
+        .join("");
+    }
+
+    document.getElementById("saveOptics").onclick = async () => {
+      try {
+        await HP.api("/api/stubs/optics", {
+          method: "PATCH",
+          body: {
+            linked: document.getElementById("optics_linked").value === "1",
+            last_brix: Number(document.getElementById("last_brix").value),
+          },
+        });
+        HP.toast("折光仪已更新");
+        refresh();
+      } catch (e) {
+        HP.toast(e.message, true);
+      }
+    };
+
+    document.getElementById("saveHumid").onclick = async () => {
+      try {
+        await HP.api("/api/stubs/humid", {
+          method: "PATCH",
+          body: {
+            linked: document.getElementById("humid_linked").value === "1",
+            last_rh: Number(document.getElementById("last_rh").value),
+          },
+        });
+        HP.toast("湿度计已更新");
+        refresh();
+      } catch (e) {
+        HP.toast(e.message, true);
+      }
+    };
+
+    document.getElementById("acq").onclick = async () => {
+      try {
+        await HP.api("/api/mutex/acquire", {
+          method: "POST",
+          body: { lock_name: document.getElementById("lock_name").value.trim() },
+        });
+        refresh();
+      } catch (e) {
+        HP.toast(e.message, true);
+      }
+    };
+
+    document.getElementById("rel").onclick = async () => {
+      try {
+        await HP.api("/api/mutex/release", {
+          method: "POST",
+          body: { lock_name: document.getElementById("lock_name").value.trim() },
+        });
+        refresh();
+      } catch (e) {
+        HP.toast(e.message, true);
+      }
+    };
+
+    refresh().catch((e) => HP.toast(e.message, true));
+  </script>
+</body>
+</html>

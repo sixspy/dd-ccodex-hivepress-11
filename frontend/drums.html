@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>蜜桶封存 · hivepress</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand">蜂场<span>hivepress</span></div>
+      <nav class="nav" id="nav"></nav>
+      <div>
+        <span id="who" class="muted"></span>
+        <button class="secondary" id="logout" type="button">退出</button>
+      </div>
+    </div>
+
+    <div class="grid two">
+      <div class="card">
+        <h2>登记蜜桶</h2>
+        <label>桶号</label><input id="drum_code" placeholder="D-200-04" />
+        <label>容量公斤</label><input id="capacity_kg" type="number" value="200" />
+        <div class="row"><button id="createDrum">登记</button></div>
+      </div>
+      <div class="card">
+        <h2>起草桶批 / 影子匣</h2>
+        <label>桶批号</label><input id="fill_code" placeholder="F-001" />
+        <label>场次</label><select id="session_id"></select>
+        <label>蜜桶</label><select id="drum_id"></select>
+        <label>入桶公斤</label><input id="kg_filled" type="number" step="0.1" value="40" />
+        <label><input id="as_shadow" type="checkbox" /> 先落影子封桶匣</label>
+        <div class="row"><button id="draft">起草</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>蜜桶</h2>
+      <table>
+        <thead><tr><th>桶号</th><th>容量</th><th>余量</th><th>冷位</th><th>状态</th></tr></thead>
+        <tbody id="drums"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>桶批</h2>
+      <p class="muted">正式封存要求场次已结场；封存后才计入桶余量，并允许采样定级。</p>
+      <table>
+        <thead><tr><th>桶批</th><th>场次</th><th>蜜桶</th><th>公斤</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody id="fills"></tbody>
+      </table>
+    </div>
+  </div>
+  <script src="/assets/app.js"></script>
+  <script>
+    if (!HP.requireAuth()) throw 0;
+    HP.mountNav("drums");
+
+    async function refresh() {
+      const drums = await HP.api("/api/drums");
+      const fills = await HP.api("/api/fills");
+      const sessions = await HP.api("/api/sessions");
+      HP.fillSelect(document.getElementById("drum_id"), drums, "id", (d) => `${d.drum_code} · 余${d.residual_kg}`);
+      HP.fillSelect(
+        document.getElementById("session_id"),
+        sessions,
+        "id",
+        (s) => `${s.session_code}${s.closed ? "（已结）" : "（未结）"}`
+      );
+      document.getElementById("drums").innerHTML = drums
+        .map(
+          (d) =>
+            `<tr><td>${HP.escapeHtml(d.drum_code)}</td><td>${d.capacity_kg}</td><td>${d.residual_kg}</td><td>${HP.escapeHtml(d.cold_slot || "-")}</td><td>${HP.escapeHtml(d.status)}</td></tr>`
+        )
+        .join("");
+      document.getElementById("fills").innerHTML = fills
+        .map((f) => {
+          const act = f.sealed
+            ? HP.badge("已封存", "seal")
+            : `<button data-seal="${f.id}" type="button">正式封存</button>`;
+          return `<tr>
+            <td>${HP.escapeHtml(f.fill_code)}</td>
+            <td>${HP.escapeHtml(f.session_code)}</td>
+            <td>${HP.escapeHtml(f.drum_code)}</td>
+            <td>${f.kg_filled}</td>
+            <td>${HP.escapeHtml(f.status)}${f.is_shadow ? " · 影子" : ""}</td>
+            <td>${act}</td>
+          </tr>`;
+        })
+        .join("");
+      document.querySelectorAll("[data-seal]").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            await HP.api(`/api/fills/${btn.dataset.seal}/seal`, { method: "POST" });
+            HP.toast("桶批已封存");
+            refresh();
+          } catch (e) {
+            HP.toast(e.message, true);
+          }
+        };
+      });
+    }
+
+    document.getElementById("createDrum").onclick = async () => {
+      try {
+        await HP.api("/api/drums", {
+          method: "POST",
+          body: {
+            drum_code: document.getElementById("drum_code").value.trim(),
+            capacity_kg: Number(document.getElementById("capacity_kg").value),
+          },
+        });
+        refresh();
+      } catch (e) {
+        HP.toast(e.message, true);
+      }
+    };
+
+    document.getElementById("draft").onclick = async () => {
+      try {
+        await HP.api("/api/fills", {
+          method: "POST",
+          body: {
+            fill_code: document.getElementById("fill_code").value.trim(),
+            session_id: Number(document.getElementById("session_id").value),
+            drum_id: Number(document.getElementById("drum_id").value),
+            kg_filled: Number(document.getElementById("kg_filled").value),
+            as_shadow: document.getElementById("as_shadow").checked,
+          },
+        });
+        HP.toast("桶批已起草");
+        refresh();
+      } catch (e) {
+        HP.toast(e.message, true);
+      }
+    };
+
+    refresh().catch((e) => HP.toast(e.message, true));
+  </script>
+</body>
+</html>

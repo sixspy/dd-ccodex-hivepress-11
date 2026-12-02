@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>蜜样定级 · hivepress</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand">蜂场<span>hivepress</span></div>
+      <nav class="nav" id="nav"></nav>
+      <div>
+        <span id="who" class="muted"></span>
+        <button class="secondary" id="logout" type="button">退出</button>
+      </div>
+    </div>
+
+    <div class="grid two">
+      <div class="card">
+        <h2>采样</h2>
+        <p class="muted">仅已封存桶批可采样。留空水分/糖度时走折光仪空桩；未接通禁止缓存顶替。</p>
+        <label>桶批</label><select id="fill_id"></select>
+        <label>水分%（可空）</label><input id="moisture_pct" type="number" step="0.1" />
+        <label>糖度（可空）</label><input id="brix" type="number" step="0.1" />
+        <div class="row"><button id="sample">写入采样</button></div>
+      </div>
+      <div class="card">
+        <h2>出定级证</h2>
+        <label>证号</label><input id="ticket_code" placeholder="G-001" />
+        <label>桶批</label><select id="fill_id2"></select>
+        <label><input id="as_shadow" type="checkbox" /> 影子定级证（待封存后升正）</label>
+        <div class="row"><button id="issue">出具</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>采样记录</h2>
+      <table>
+        <thead><tr><th>桶批</th><th>序</th><th>水分</th><th>糖度</th><th>来源</th></tr></thead>
+        <tbody id="samples"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>定级证</h2>
+      <table>
+        <thead><tr><th>证号</th><th>桶批</th><th>等级</th><th>状态</th><th>操作</th></tr></thead>
+        <tbody id="tickets"></tbody>
+      </table>
+    </div>
+  </div>
+  <script src="/assets/app.js"></script>
+  <script>
+    if (!HP.requireAuth()) throw 0;
+    HP.mountNav("grade");
+
+    async function refresh() {
+      const fills = await HP.api("/api/fills");
+      const sealed = fills.filter((f) => f.sealed);
+      const label = (f) => `${f.fill_code} · ${f.drum_code}`;
+      HP.fillSelect(document.getElementById("fill_id"), sealed, "id", label);
+      HP.fillSelect(document.getElementById("fill_id2"), fills, "id", (f) => `${label(f)}${f.sealed ? "" : "（未封）"}`);
+      const samples = await HP.api("/api/samples");
+      const tickets = await HP.api("/api/grades");
+      document.getElementById("samples").innerHTML = samples
+        .map((s) => {
+          const f = fills.find((x) => x.id === s.fill_id);
+          return `<tr><td>${HP.escapeHtml(f ? f.fill_code : s.fill_id)}</td><td>${s.seq}</td><td>${s.moisture_pct}</td><td>${s.brix}</td><td>${HP.escapeHtml(s.source)}</td></tr>`;
+        })
+        .join("");
+      document.getElementById("tickets").innerHTML = tickets
+        .map((t) => {
+          const promote =
+            t.is_shadow
+              ? `<button data-promote="${t.id}" type="button">升正</button>`
+              : HP.badge("正式", "seal");
+          return `<tr>
+            <td>${HP.escapeHtml(t.ticket_code)}</td>
+            <td>${HP.escapeHtml(t.fill_code)}</td>
+            <td>${HP.escapeHtml(t.grade)}</td>
+            <td>${HP.escapeHtml(t.status)}</td>
+            <td>${promote}</td>
+          </tr>`;
+        })
+        .join("");
+      document.querySelectorAll("[data-promote]").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            await HP.api(`/api/grades/${btn.dataset.promote}/promote`, { method: "POST" });
+            HP.toast("已升正");
+            refresh();
+          } catch (e) {
+            HP.toast(e.message, true);
+          }
+        };
+      });
+    }
+
+    document.getElementById("sample").onclick = async () => {
+      const m = document.getElementById("moisture_pct").value;
+      const b = document.getElementById("brix").value;
+      try {
+        await HP.api("/api/samples", {
+          method: "POST",
+          body: {
+            fill_id: Number(document.getElementById("fill_id").value),
+            moisture_pct: m === "" ? null : Number(m),
+            brix: b === "" ? null : Number(b),
+          },
+        });
+        HP.toast("采样已写入");
+        refresh();
+      } catch (e) {
+        HP.toast(e.message, true);
+      }
+    };
+
+    document.getElementById("issue").onclick = async () => {
+      try {
+        await HP.api("/api/grades", {
+          method: "POST",
+          body: {
+            ticket_code: document.getElementById("ticket_code").value.trim(),
+            fill_id: Number(document.getElementById("fill_id2").value),
+            as_shadow: document.getElementById("as_shadow").checked,
+          },
+        });
+        HP.toast("定级证已出具");
+        refresh();
+      } catch (e) {
+        HP.toast(e.message, true);
+      }
+    };
+
+    refresh().catch((e) => HP.toast(e.message, true));
+  </script>
+</body>
+</html>

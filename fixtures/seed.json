@@ -1,0 +1,106 @@
+{
+  "staff": [
+    {
+      "login_name": "keeper",
+      "pass_hash": "24f2ef42c2743ba2e6585a313bd6308dc02107eaef83ac7b4da98e5ae6a0dd4f",
+      "display": "场长",
+      "role_code": "keeper"
+    },
+    {
+      "login_name": "viewer",
+      "pass_hash": "24f2ef42c2743ba2e6585a313bd6308dc02107eaef83ac7b4da98e5ae6a0dd4f",
+      "display": "巡查",
+      "role_code": "viewer"
+    }
+  ],
+  "colonies": [
+    {
+      "hive_code": "H-东-01",
+      "queen_year": 2024,
+      "strength_score": 8.5,
+      "locked": 0,
+      "yard_zone": "东坡荆条区",
+      "note": "春繁稳定",
+      "created_at": "2026-03-01T02:00:00+00:00"
+    },
+    {
+      "hive_code": "H-东-02",
+      "queen_year": 2025,
+      "strength_score": 7.2,
+      "locked": 1,
+      "yard_zone": "东坡荆条区",
+      "note": "已锁群势待摇",
+      "created_at": "2026-03-01T02:05:00+00:00"
+    },
+    {
+      "hive_code": "H-西-03",
+      "queen_year": 2023,
+      "strength_score": 9.0,
+      "locked": 0,
+      "yard_zone": "西沟洋槐区",
+      "note": "强群",
+      "created_at": "2026-03-01T02:10:00+00:00"
+    }
+  ],
+  "supers": [
+    {
+      "colony_id": 1,
+      "super_code": "S-01A",
+      "frame_count": 8,
+      "nectar_est_kg": 12.5,
+      "status": "在箱",
+      "updated_at": "2026-03-10T01:00:00+00:00"
+    },
+    {
+      "colony_id": 1,
+      "super_code": "S-01B",
+      "frame_count": 6,
+      "nectar_est_kg": 9.0,
+      "status": "在箱",
+      "updated_at": "2026-03-10T01:00:00+00:00"
+    },
+    {
+      "colony_id": 2,
+      "super_code": "S-02A",
+      "frame_count": 10,
+      "nectar_est_kg": 18.0,
+      "status": "在箱",
+      "updated_at": "2026-03-10T01:00:00+00:00"
+    },
+    {
+      "colony_id": 3,
+      "super_code": "S-03A",
+      "frame_count": 9,
+      "nectar_est_kg": 15.5,
+      "status": "在箱",
+      "updated_at": "2026-03-10T01:00:00+00:00"
+    }
+  ],
+  "drums": [
+    {
+      "drum_code": "D-200-01",
+      "capacity_kg": 200,
+      "residual_kg": 0,
+      "cold_slot": "",
+      "status": "空桶",
+      "updated_at": "2026-03-10T01:00:00+00:00"
+    },
+    {
+      "drum_code": "D-200-02",
+      "capacity_kg": 200,
+      "residual_kg": 0,
+      "cold_slot": "",
+      "status": "空桶",
+      "updated_at": "2026-03-10T01:00:00+00:00"
+    },
+    {
+      "drum_code": "D-100-03",
+      "capacity_kg": 100,
+      "residual_kg": 0,
+      "cold_slot": "",
+      "status": "空桶",
+      "updated_at": "2026-03-10T01:00:00+00:00"
+    }
+  ],
+  "sessions": []
+}

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>摇蜜场次 · hivepress</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand">蜂场<span>hivepress</span></div>
+      <nav class="nav" id="nav"></nav>
+      <div>
+        <span id="who" class="muted"></span>
+        <button class="secondary" id="logout" type="button">退出</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>开摇蜜场次</h2>
+      <p class="muted">须先锁定群势，并接通蜂箱湿度计空桩。场次未结场前不可正式封桶。</p>
+      <div class="grid two">
+        <div>
+          <label>场次号</label><input id="session_code" placeholder="EX-2026-001" />
+          <label>蜂群</label><select id="colony_id"></select>
+          <label>备注</label><input id="note" />
+        </div>
+        <div>
+          <label>继箱（按住 Ctrl 多选）</label>
+          <select id="super_ids" multiple size="6"></select>
+        </div>
+      </div>
+      <div class="row"><button id="open">开场</button></div>
+    </div>
+
+    <div class="card">
+      <h2>场次列表</h2>
+      <table>
+        <thead><tr><th>场次</th><th>蜂群</th><th>状态</th><th>结场</th><th>操作</th></tr></thead>
+        <tbody id="sessions"></tbody>
+      </table>
+    </div>
+  </div>
+  <script src="/assets/app.js"></script>
+  <script>
+    if (!HP.requireAuth()) throw 0;
+    HP.mountNav("extract");
+    let supers = [];
+
+    async function refresh() {
+      const colonies = await HP.api("/api/colonies");
+      supers = await HP.api("/api/supers");
+      const sessions = await HP.api("/api/sessions");
+      HP.fillSelect(
+        document.getElementById("colony_id"),
+        colonies.filter((c) => c.locked),
+        "id",
+        (c) => `${c.hive_code} · 群势 ${c.strength_score}`
+      );
+      const cid = Number(document.getElementById("colony_id").value);
+      const opts = supers.filter((s) => s.colony_id === cid);
+      document.getElementById("super_ids").innerHTML = opts
+        .map((s) => `<option value="${s.id}">${HP.escapeHtml(s.super_code)} · ${s.nectar_est_kg}kg</option>`)
+        .join("");
+      document.getElementById("sessions").innerHTML = sessions
+        .map((s) => {
+          const close = s.closed
+            ? HP.badge("已结场", "seal")
+            : `<button data-close="${s.id}" type="button">结场</button>`;
+          return `<tr>
+            <td>${HP.escapeHtml(s.session_code)}</td>
+            <td>${HP.escapeHtml(s.hive_code)}</td>
+            <td>${HP.escapeHtml(s.status)}</td>
+            <td>${s.closed ? "是" : "否"}</td>
+            <td>${close}</td>
+          </tr>`;
+        })
+        .join("");
+      document.querySelectorAll("[data-close]").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            await HP.api(`/api/sessions/${btn.dataset.close}/close`, { method: "POST" });
+            HP.toast("场次已结场");
+            refresh();
+          } catch (e) {
+            HP.toast(e.message, true);
+          }
+        };
+      });
+    }
+
+    document.getElementById("colony_id").onchange = refresh;
+    document.getElementById("open").onclick = async () => {
+      const sel = document.getElementById("super_ids");
+      const ids = Array.from(sel.selectedOptions).map((o) => Number(o.value));
+      try {
+        await HP.api("/api/sessions", {
+          method: "POST",
+          body: {
+            session_code: document.getElementById("session_code").value.trim(),
+            colony_id: Number(document.getElementById("colony_id").value),
+            super_ids: ids,
+            note: document.getElementById("note").value.trim(),
+          },
+        });
+        HP.toast("场次已开");
+        refresh();
+      } catch (e) {
+        HP.toast(e.message, true);
+      }
+    };
+
+    refresh().catch((e) => HP.toast(e.message, true));
+  </script>
+</body>
+</html>

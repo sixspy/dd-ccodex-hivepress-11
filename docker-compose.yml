@@ -1,0 +1,9 @@
+services:
+  hivepress:
+    build: .
+    ports:
+      - "13021:13040"
+    volumes:
+      - ./data:/data
+    environment:
+      HIVEPRESS_DB: /data/hivepress.db

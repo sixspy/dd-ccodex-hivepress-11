@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>总览 · 蜂场摇蜜封桶定级台</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand">蜂场<span>hivepress</span></div>
+      <nav class="nav" id="nav"></nav>
+      <div>
+        <span id="who" class="muted"></span>
+        <button class="secondary" id="logout" type="button">退出</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h1>场台总览</h1>
+      <div class="hero-note" id="blurb">加载中…</div>
+      <div class="grid four" id="stats"></div>
+    </div>
+
+    <div class="grid two">
+      <div class="card">
+        <h2>操作手册摘要</h2>
+        <div id="handbook"></div>
+      </div>
+      <div class="card">
+        <h2>最近事件</h2>
+        <table>
+          <thead><tr><th>时间</th><th>人</th><th>动作</th><th>对象</th></tr></thead>
+          <tbody id="journal"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <script src="/assets/app.js"></script>
+  <script>
+    if (!HP.requireAuth()) throw 0;
+    HP.mountNav("index");
+
+    async function refresh() {
+      const meta = await HP.api("/api/meta");
+      document.getElementById("blurb").textContent = meta.blurb;
+      document.getElementById("handbook").innerHTML = (meta.handbook || [])
+        .map((b) => `<p><strong>${HP.escapeHtml(b.title)}</strong><br/><span class="muted">${HP.escapeHtml(b.body)}</span></p>`)
+        .join("");
+
+      const dash = await HP.api("/api/dashboard");
+      const cells = [
+        ["蜂群", dash.yard.colony_count, "已锁 " + dash.yard.locked_count],
+        ["摇蜜场次", dash.sessions.total, "进行中 " + dash.sessions.open_sessions],
+        ["封存桶批", dash.drums.sealed_fills, "余蜜 " + dash.drums.residual_kg_total + " kg"],
+        ["正式定级", dash.grades.formal_count, "影子 " + dash.grades.shadow_count],
+      ];
+      document.getElementById("stats").innerHTML = cells
+        .map(
+          ([t, v, s]) =>
+            `<div class="card" style="margin:0"><div class="muted">${t}</div><div class="stat">${v}</div><div class="muted">${s}</div></div>`
+        )
+        .join("");
+
+      const journal = await HP.api("/api/journal?limit=20");
+      document.getElementById("journal").innerHTML = journal
+        .map(
+          (j) =>
+            `<tr><td>${HP.escapeHtml((j.created_at || "").slice(0, 19))}</td><td>${HP.escapeHtml(j.actor)}</td><td>${HP.escapeHtml(j.verb)}</td><td>${HP.escapeHtml(j.subject)}</td></tr>`
+        )
+        .join("");
+    }
+
+    refresh().catch((e) => HP.toast(e.message, true));
+  </script>
+</body>
+</html>

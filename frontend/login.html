@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>登录 · 蜂场摇蜜封桶定级台</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body>
+  <div class="login-box">
+    <div class="brand">蜂场<span>hivepress</span></div>
+    <p class="muted">其它垂类 · 蜂业摇蜜封桶与蜜样定级</p>
+    <label>账号</label>
+    <input id="login_name" value="keeper" />
+    <label>口令</label>
+    <input id="password" type="password" value="hive-demo" />
+    <div class="row">
+      <button id="btn">进入场台</button>
+    </div>
+    <p class="muted" style="margin-top:12px">演示账号 keeper / viewer，口令均为 hive-demo。viewer 只读。</p>
+  </div>
+  <script src="/assets/app.js"></script>
+  <script>
+    document.getElementById("btn").onclick = async () => {
+      try {
+        await HP.login(
+          document.getElementById("login_name").value.trim(),
+          document.getElementById("password").value
+        );
+        location.href = "/";
+      } catch (e) {
+        HP.toast(e.message || String(e), true);
+      }
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>蜂场 · hivepress</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand">蜂场<span>hivepress</span></div>
+      <nav class="nav" id="nav"></nav>
+      <div>
+        <span id="who" class="muted"></span>
+        <button class="secondary" id="logout" type="button">退出</button>
+      </div>
+    </div>
+
+    <div class="grid two">
+      <div class="card">
+        <h2>新建蜂群</h2>
+        <label>箱号</label><input id="hive_code" placeholder="H-东-04" />
+        <label>蜂王年份</label><input id="queen_year" type="number" value="2025" />
+        <label>群势分</label><input id="strength_score" type="number" step="0.1" value="7.5" />
+        <label>场区</label><input id="yard_zone" placeholder="东坡荆条区" />
+        <label>备注</label><input id="note" />
+        <div class="row"><button id="createColony">登记</button></div>
+      </div>
+      <div class="card">
+        <h2>增继箱</h2>
+        <label>蜂群</label><select id="colony_sel"></select>
+        <label>继箱号</label><input id="super_code" placeholder="S-04A" />
+        <label>框数</label><input id="frame_count" type="number" value="8" />
+        <label>估蜜公斤</label><input id="nectar_est_kg" type="number" step="0.1" value="10" />
+        <div class="row"><button id="addSuper">加入继箱</button></div>
+        <p class="muted">群势锁定后禁止改分与增改继箱；未锁定禁止开摇蜜场次。</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>蜂群一览</h2>
+      <table>
+        <thead><tr><th>箱号</th><th>群势</th><th>锁定</th><th>场区</th><th>操作</th></tr></thead>
+        <tbody id="colonies"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>继箱</h2>
+      <table>
+        <thead><tr><th>继箱</th><th>蜂群</th><th>框数</th><th>估蜜</th><th>状态</th></tr></thead>
+        <tbody id="supers"></tbody>
+      </table>
+    </div>
+  </div>
+  <script src="/assets/app.js"></script>
+  <script>
+    if (!HP.requireAuth()) throw 0;
+    HP.mountNav("yard");
+
+    async function refresh() {
+      const colonies = await HP.api("/api/colonies");
+      const supers = await HP.api("/api/supers");
+      HP.fillSelect(
+        document.getElementById("colony_sel"),
+        colonies,
+        "id",
+        (c) => `${c.hive_code}（${c.locked ? "已锁" : "未锁"}）`
+      );
+      document.getElementById("colonies").innerHTML = colonies
+        .map((c) => {
+          const lockBtn = c.locked
+            ? HP.badge("已锁定", "seal")
+            : `<button data-lock="${c.id}" type="button">锁定群势</button>`;
+          const patch = c.locked
+            ? ""
+            : `<button class="secondary" data-str="${c.id}" type="button">改分+0.5</button>`;
+          return `<tr>
+            <td>${HP.escapeHtml(c.hive_code)}</td>
+            <td>${c.strength_score}</td>
+            <td>${c.locked ? HP.badge("是", "seal") : HP.badge("否", "bad")}</td>
+            <td>${HP.escapeHtml(c.yard_zone || "")}</td>
+            <td>${lockBtn} ${patch}</td>
+          </tr>`;
+        })
+        .join("");
+      document.getElementById("supers").innerHTML = supers
+        .map((s) => {
+          const col = colonies.find((c) => c.id === s.colony_id);
+          return `<tr>
+            <td>${HP.escapeHtml(s.super_code)}</td>
+            <td>${HP.escapeHtml(col ? col.hive_code : s.colony_id)}</td>
+            <td>${s.frame_count}</td>
+            <td>${s.nectar_est_kg}</td>
+            <td>${HP.escapeHtml(s.status)}</td>
+          </tr>`;
+        })
+        .join("");
+
+      document.querySelectorAll("[data-lock]").forEach((btn) => {
+        btn.onclick = async () => {
+          try {
+            await HP.api(`/api/colonies/${btn.dataset.lock}/lock`, { method: "POST" });
+            HP.toast("群势已锁定");
+            refresh();
+          } catch (e) {
+            HP.toast(e.message, true);
+          }
+        };
+      });
+      document.querySelectorAll("[data-str]").forEach((btn) => {
+        btn.onclick = async () => {
+          const id = Number(btn.dataset.str);
+          const c = colonies.find((x) => x.id === id);
+          try {
+            await HP.api(`/api/colonies/${id}/strength`, {
+              method: "PATCH",
+              body: { strength_score: Number(c.strength_score) + 0.5 },
+            });
+            refresh();
+          } catch (e) {
+            HP.toast(e.message, true);
+          }
+        };
+      });
+    }
+
+    document.getElementById("createColony").onclick = async () => {
+      try {
+        await HP.api("/api/colonies", {
+          method: "POST",
+          body: {
+            hive_code: document.getElementById("hive_code").value.trim(),
+            queen_year: Number(document.getElementById("queen_year").value),
+            strength_score: Number(document.getElementById("strength_score").value),
+            yard_zone: document.getElementById("yard_zone").value.trim(),
+            note: document.getElementById("note").value.trim(),
+          },
+        });
+        HP.toast("蜂群已登记");
+        refresh();
+      } catch (e) {
+        HP.toast(e.message, true);
+      }
+    };
+
+    document.getElementById("addSuper").onclick = async () => {
+      try {
+        await HP.api("/api/supers", {
+          method: "POST",
+          body: {
+            colony_id: Number(document.getElementById("colony_sel").value),
+            super_code: document.getElementById("super_code").value.trim(),
+            frame_count: Number(document.getElementById("frame_count").value),
+            nectar_est_kg: Number(document.getElementById("nectar_est_kg").value),
+          },
+        });
+        HP.toast("继箱已加入");
+        refresh();
+      } catch (e) {
+        HP.toast(e.message, true);
+      }
+    };
+
+    refresh().catch((e) => HP.toast(e.message, true));
+  </script>
+</body>
+</html>

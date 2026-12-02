@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>冷库出库 · hivepress</title>
+  <link rel="stylesheet" href="/assets/app.css" />
+</head>
+<body>
+  <div class="shell">
+    <div class="topbar">
+      <div class="brand">蜂场<span>hivepress</span></div>
+      <nav class="nav" id="nav"></nav>
+      <div>
+        <span id="who" class="muted"></span>
+        <button class="secondary" id="logout" type="button">退出</button>
+      </div>
+    </div>
+
+    <div class="grid two">
+      <div class="card">
+        <h2>落冷位</h2>
+        <label>蜜桶</label><select id="drum_id"></select>
+        <label>冷位号</label><input id="slot_code" placeholder="C-A-01" />
+        <label>关联桶批（可选）</label><select id="fill_id"></select>
+        <div class="row"><button id="place">落位</button></div>
+      </div>
+      <div class="card">
+        <h2>出库扣余</h2>
+        <p class="muted">必须绑定合格正式定级证；影子证与等外证一律拒写。</p>
+        <label>扣余单号</label><input id="cut_code" placeholder="OUT-001" />
+        <label>蜜桶</label><select id="drum_id2"></select>
+        <label>定级证</label><select id="ticket_id"></select>
+        <label>扣余公斤</label><input id="kg_out" type="number" step="0.1" value="20" />
+        <div class="row"><button id="cut">扣余出库</button></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>冷位记录</h2>
+      <table>
+        <thead><tr><th>桶</th><th>冷位</th><th>桶批</th><th>时间</th></tr></thead>
+        <tbody id="placements"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>出库扣余</h2>
+      <table>
+        <thead><tr><th>单号</th><th>桶</th><th>证号</th><th>等级</th><th>公斤</th></tr></thead>
+        <tbody id="cuts"></tbody>
+      </table>
+    </div>
+  </div>
+  <script src="/assets/app.js"></script>
+  <script>
+    if (!HP.requireAuth()) throw 0;
+    HP.mountNav("cold");
+
+    async function refresh() {
+      const drums = await HP.api("/api/drums");
+      const fills = await HP.api("/api/fills");
+      const tickets = await HP.api("/api/grades");
+      const placements = await HP.api("/api/cold/placements");
+      const cuts = await HP.api("/api/outbound");
+      HP.fillSelect(document.getElementById("drum_id"), drums, "id", (d) => d.drum_code);
+      HP.fillSelect(document.getElementById("drum_id2"), drums, "id", (d) => `${d.drum_code} · 余${d.residual_kg}`);
+      const sealed = fills.filter((f) => f.sealed);
+      HP.fillSelect(
+        document.getElementById("fill_id"),
+        [{ id: "", fill_code: "（不关联）" }].concat(sealed),
+        "id",
+        (f) => f.fill_code
+      );
+      HP.fillSelect(
+        document.getElementById("ticket_id"),
+        tickets.filter((t) => !t.is_shadow && t.status === "正式"),
+        "id",
+        (t) => `${t.ticket_code} · ${t.grade} · ${t.drum_code}`
+      );
+      document.getElementById("placements").innerHTML = placements
+        .map(
+          (p) =>
+            `<tr><td>${HP.escapeHtml(p.drum_code)}</td><td>${HP.escapeHtml(p.slot_code)}</td><td>${p.fill_id || "-"}</td><td>${HP.escapeHtml((p.placed_at || "").slice(0, 19))}</td></tr>`
+        )
+        .join("");
+      document.getElementById("cuts").innerHTML = cuts
+        .map(
+          (c) =>
+            `<tr><td>${HP.escapeHtml(c.cut_code)}</td><td>${HP.escapeHtml(c.drum_code)}</td><td>${HP.escapeHtml(c.ticket_code)}</td><td>${HP.escapeHtml(c.grade)}</td><td>${c.kg_out}</td></tr>`
+        )
+        .join("");
+    }
+
+    document.getElementById("place").onclick = async () => {
+      const fid = document.getElementById("fill_id").value;
+      try {
+        await HP.api("/api/cold/place", {
+          method: "POST",
+          body: {
+            drum_id: Number(document.getElementById("drum_id").value),
+            slot_code: document.getElementById("slot_code").value.trim(),
+            fill_id: fid === "" ? null : Number(fid),
+          },
+        });
+        HP.toast("已落冷位");
+        refresh();
+      } catch (e) {
+        HP.toast(e.message, true);
+      }
+    };
+
+    document.getElementById("cut").onclick = async () => {
+      try {
+        await HP.api("/api/outbound", {
+          method: "POST",
+          body: {
+            cut_code: document.getElementById("cut_code").value.trim(),
+            drum_id: Number(document.getElementById("drum_id2").value),
+            ticket_id: Number(document.getElementById("ticket_id").value),
+            kg_out: Number(document.getElementById("kg_out").value),
+          },
+        });
+        HP.toast("扣余完成");
+        refresh();
+      } catch (e) {
+        HP.toast(e.message, true);
+      }
+    };
+
+    refresh().catch((e) => HP.toast(e.message, true));
+  </script>
+</body>
+</html>
