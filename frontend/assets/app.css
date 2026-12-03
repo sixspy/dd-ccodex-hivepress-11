@@ -50,8 +50,9 @@ a:hover { text-decoration: underline; }
 .grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .grid.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.grid.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 @media (max-width: 900px) {
-  .grid.two, .grid.three, .grid.four { grid-template-columns: 1fr; }
+  .grid.two, .grid.three, .grid.four, .grid.five { grid-template-columns: 1fr; }
 }
 
 h1, h2, h3 { margin: 0 0 10px; }
@@ -105,4 +106,10 @@ th { color: var(--muted); font-weight: 650; }
   border-left: 4px solid var(--amber);
   padding: 8px 12px; background: #fff7ea; border-radius: 0 10px 10px 0;
   margin: 8px 0 14px;
+}
+
+.edge-alert {
+  border-left: 4px solid var(--warn);
+  padding: 10px 14px; background: #f6ddd8; color: var(--warn);
+  border-radius: 0 10px 10px 0; margin: 8px 0 14px; font-weight: 650;
 }

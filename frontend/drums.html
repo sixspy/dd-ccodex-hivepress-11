@@ -45,9 +45,9 @@
 
     <div class="card">
       <h2>桶批</h2>
-      <p class="muted">正式封存要求场次已结场；封存后才计入桶余量，并允许采样定级。</p>
+      <p class="muted">正式封存要求场次已结场；主档与封桶边表同事务双写，封存后才计入桶余量并允许采样定级。齐套灯只在主档与边表同行时亮绿，缺边即灭灯。</p>
       <table>
-        <thead><tr><th>桶批</th><th>场次</th><th>蜜桶</th><th>公斤</th><th>状态</th><th>操作</th></tr></thead>
+        <thead><tr><th>桶批</th><th>场次</th><th>蜜桶</th><th>公斤</th><th>状态</th><th>齐套灯</th><th>操作</th></tr></thead>
         <tbody id="fills"></tbody>
       </table>
     </div>
@@ -79,12 +79,16 @@
           const act = f.sealed
             ? HP.badge("已封存", "seal")
             : `<button data-seal="${f.id}" type="button">正式封存</button>`;
+          const edgeLight = f.edge_ready
+            ? HP.badge("齐套", "seal")
+            : HP.badge(f.sealed ? "缺边" : "未封", "bad");
           return `<tr>
             <td>${HP.escapeHtml(f.fill_code)}</td>
             <td>${HP.escapeHtml(f.session_code)}</td>
             <td>${HP.escapeHtml(f.drum_code)}</td>
             <td>${f.kg_filled}</td>
             <td>${HP.escapeHtml(f.status)}${f.is_shadow ? " · 影子" : ""}</td>
+            <td>${edgeLight}</td>
             <td>${act}</td>
           </tr>`;
         })

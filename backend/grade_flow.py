@@ -129,38 +129,46 @@ def issue_ticket(
     grade = grade_from_metrics(moisture, brix)
 
     lock_name = f"grade:fill:{fill_id}"
-    acquire(conn, lock_name, actor)
-    try:
-        require_holder(conn, lock_name, actor)
-        now = datetime.now(timezone.utc).isoformat()
-        status = "影子" if as_shadow else "正式"
-        cur = conn.execute(
-            """INSERT INTO grade_tickets(
-                 ticket_code, fill_id, grade, moisture_pct, brix, is_shadow, status, operator, created_at
-               ) VALUES (?,?,?,?,?,?,?,?,?)""",
-            (
-                ticket_code,
-                fill_id,
-                grade,
-                moisture,
-                brix,
-                1 if as_shadow else 0,
-                status,
+    with store.WRITE_LOCK:
+        acquire(conn, lock_name, actor)
+        try:
+            require_holder(conn, lock_name, actor)
+            now = datetime.now(timezone.utc).isoformat()
+            status = "影子" if as_shadow else "正式"
+            cur = conn.execute(
+                """INSERT INTO grade_tickets(
+                     ticket_code, fill_id, grade, moisture_pct, brix, is_shadow, status, operator, created_at
+                   ) VALUES (?,?,?,?,?,?,?,?,?)""",
+                (
+                    ticket_code,
+                    fill_id,
+                    grade,
+                    moisture,
+                    brix,
+                    1 if as_shadow else 0,
+                    status,
+                    actor,
+                    now,
+                ),
+            )
+            tid = cur.lastrowid
+            store.write_journal(
+                conn,
                 actor,
-                now,
-            ),
-        )
-        tid = cur.lastrowid
-        store.write_journal(
-            conn,
-            actor,
-            "grade.issue",
-            f"ticket:{tid}",
-            {"grade": grade, "shadow": as_shadow},
-        )
-        conn.commit()
-    finally:
-        release(conn, lock_name, actor)
+                "grade.issue",
+                f"ticket:{tid}",
+                {"grade": grade, "shadow": as_shadow},
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            try:
+                release(conn, lock_name, actor)
+                conn.commit()
+            except Exception:
+                conn.rollback()
     return get_ticket(conn, tid)
 
 
@@ -174,17 +182,25 @@ def promote_shadow(conn, ticket_id: int, actor: str) -> dict:
     if not ticket["fill_sealed"]:
         raise PolicyError("桶批尚未封存，影子证不得升正")
     lock_name = f"grade:fill:{ticket['fill_id']}"
-    acquire(conn, lock_name, actor)
-    try:
-        require_holder(conn, lock_name, actor)
-        conn.execute(
-            "UPDATE grade_tickets SET is_shadow=0, status='正式' WHERE id=?",
-            (ticket_id,),
-        )
-        store.write_journal(conn, actor, "grade.promote", f"ticket:{ticket_id}", {})
-        conn.commit()
-    finally:
-        release(conn, lock_name, actor)
+    with store.WRITE_LOCK:
+        acquire(conn, lock_name, actor)
+        try:
+            require_holder(conn, lock_name, actor)
+            conn.execute(
+                "UPDATE grade_tickets SET is_shadow=0, status='正式' WHERE id=?",
+                (ticket_id,),
+            )
+            store.write_journal(conn, actor, "grade.promote", f"ticket:{ticket_id}", {})
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            try:
+                release(conn, lock_name, actor)
+                conn.commit()
+            except Exception:
+                conn.rollback()
     return get_ticket(conn, ticket_id)
 
 

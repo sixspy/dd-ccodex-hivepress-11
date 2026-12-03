@@ -20,7 +20,8 @@
     <div class="card">
       <h1>场台总览</h1>
       <div class="hero-note" id="blurb">加载中…</div>
-      <div class="grid four" id="stats"></div>
+      <div id="edgeAlert" class="edge-alert" hidden></div>
+      <div class="grid five" id="stats"></div>
     </div>
 
     <div class="grid two">
@@ -50,18 +51,32 @@
         .join("");
 
       const dash = await HP.api("/api/dashboard");
+      const d = dash.drums;
+      const edgeText = d.all_sealed_edge_ready
+        ? "齐套 " + d.edge_ready_fills
+        : "缺边 " + d.missing_edge_fills;
       const cells = [
         ["蜂群", dash.yard.colony_count, "已锁 " + dash.yard.locked_count],
         ["摇蜜场次", dash.sessions.total, "进行中 " + dash.sessions.open_sessions],
-        ["封存桶批", dash.drums.sealed_fills, "余蜜 " + dash.drums.residual_kg_total + " kg"],
+        ["封存桶批", d.sealed_fills, "余蜜 " + d.residual_kg_total + " kg"],
+        ["封存齐套灯", edgeText, d.all_sealed_edge_ready ? "主档边表同行" : "主档与边表错位"],
         ["正式定级", dash.grades.formal_count, "影子 " + dash.grades.shadow_count],
       ];
       document.getElementById("stats").innerHTML = cells
         .map(
-          ([t, v, s]) =>
-            `<div class="card" style="margin:0"><div class="muted">${t}</div><div class="stat">${v}</div><div class="muted">${s}</div></div>`
+          ([t, v, s], i) =>
+            `<div class="card" style="margin:0"><div class="muted">${t}</div><div class="stat${i === 3 && !d.all_sealed_edge_ready ? " warn" : ""}">${v}</div><div class="muted">${s}</div></div>`
         )
         .join("");
+
+      const alertEl = document.getElementById("edgeAlert");
+      if (d.all_sealed_edge_ready) {
+        alertEl.hidden = true;
+        alertEl.textContent = "";
+      } else {
+        alertEl.hidden = false;
+        alertEl.textContent = `齐套告警：${d.missing_edge_fills} 个封存桶批主档已落但封桶边表缺行，齐套灯已熄灭，请核查同事务双写。`;
+      }
 
       const journal = await HP.api("/api/journal?limit=20");
       document.getElementById("journal").innerHTML = journal

@@ -4,12 +4,17 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import threading
 from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_DB = ROOT / "data" / "hivepress.db"
 SEED = ROOT / "fixtures" / "seed.json"
+
+# 单进程单连接部署：SQLite 连接不可跨线程并发使用。
+# 进程内可重入写锁把所有写口串行化；DB 内 mutex_holders 仍承载语义争用与痕迹。
+WRITE_LOCK = threading.RLock()
 
 
 def resolve_db() -> Path:
@@ -97,6 +102,18 @@ CREATE TABLE IF NOT EXISTS drum_fills (
   sealed_at TEXT DEFAULT '',
   is_shadow INTEGER NOT NULL DEFAULT 0,
   status TEXT NOT NULL DEFAULT '草稿',
+  operator TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
+-- 封桶边表（封桶正式边匣）：与 drum_fills 主档同事务双写，一行对一个已封存主档。
+-- 缺边即不齐套；齐套灯只由本表同行驱动。
+CREATE TABLE IF NOT EXISTS seal_edges (
+  id INTEGER PRIMARY KEY,
+  fill_id INTEGER NOT NULL UNIQUE REFERENCES drum_fills(id),
+  drum_id INTEGER NOT NULL REFERENCES drum_units(id),
+  seal_token TEXT NOT NULL,
+  sealed_at TEXT NOT NULL,
   operator TEXT DEFAULT '',
   created_at TEXT NOT NULL
 );

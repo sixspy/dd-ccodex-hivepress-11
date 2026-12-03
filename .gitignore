@@ -1,4 +1,4 @@
-__pycache__/
+﻿__pycache__/
 *.py[cod]
 .pytest_cache/
 data/
@@ -6,3 +6,9 @@ data/
 .venv/
 venv/
 node_modules/
+**/__pycache__/
+*.pyc
+data/*.db
+data/test_*.db
+**/*.db
+**/*.bak

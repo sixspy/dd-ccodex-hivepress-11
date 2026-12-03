@@ -78,32 +78,40 @@ def outbound_cut(
         raise PolicyError("扣余超过桶内余量")
 
     lock_name = f"drum:{drum_id}"
-    acquire(conn, lock_name, actor)
-    try:
-        require_holder(conn, lock_name, actor)
-        now = datetime.now(timezone.utc).isoformat()
-        new_residual = float(drum["residual_kg"]) - float(kg_out)
-        status = "空桶" if new_residual <= 1e-9 else "有蜜"
-        conn.execute(
-            "UPDATE drum_units SET residual_kg=?, status=?, updated_at=? WHERE id=?",
-            (max(0.0, new_residual), status, now, drum_id),
-        )
-        cur = conn.execute(
-            """INSERT INTO outbound_cuts(cut_code, drum_id, ticket_id, kg_out, created_at, operator)
-               VALUES (?,?,?,?,?,?)""",
-            (cut_code, drum_id, ticket_id, kg_out, now, actor),
-        )
-        cid = cur.lastrowid
-        store.write_journal(
-            conn,
-            actor,
-            "outbound.cut",
-            f"cut:{cid}",
-            {"kg_out": kg_out, "residual": new_residual},
-        )
-        conn.commit()
-    finally:
-        release(conn, lock_name, actor)
+    with store.WRITE_LOCK:
+        acquire(conn, lock_name, actor)
+        try:
+            require_holder(conn, lock_name, actor)
+            now = datetime.now(timezone.utc).isoformat()
+            new_residual = float(drum["residual_kg"]) - float(kg_out)
+            status = "空桶" if new_residual <= 1e-9 else "有蜜"
+            conn.execute(
+                "UPDATE drum_units SET residual_kg=?, status=?, updated_at=? WHERE id=?",
+                (max(0.0, new_residual), status, now, drum_id),
+            )
+            cur = conn.execute(
+                """INSERT INTO outbound_cuts(cut_code, drum_id, ticket_id, kg_out, created_at, operator)
+                   VALUES (?,?,?,?,?,?)""",
+                (cut_code, drum_id, ticket_id, kg_out, now, actor),
+            )
+            cid = cur.lastrowid
+            store.write_journal(
+                conn,
+                actor,
+                "outbound.cut",
+                f"cut:{cid}",
+                {"kg_out": kg_out, "residual": new_residual},
+            )
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            try:
+                release(conn, lock_name, actor)
+                conn.commit()
+            except Exception:
+                conn.rollback()
     return get_cut(conn, cid)
 
 

@@ -337,6 +337,16 @@ def api_fills(
     return drum_flow.list_fills(db(), drum_id)
 
 
+@app.get("/api/seal-edges")
+def api_seal_edges(
+    authorization: str | None = Header(default=None),
+    fill_id: int | None = None,
+):
+    """封桶边表只读核查：主档与边表须同行。"""
+    actor_from(authorization)
+    return drum_flow.list_seal_edges(db(), fill_id)
+
+
 @app.post("/api/fills")
 def api_draft_fill(body: FillBody, authorization: str | None = Header(default=None)):
     user = actor_from(authorization, write=True)
@@ -529,18 +539,31 @@ def api_mutex(authorization: str | None = Header(default=None)):
 @app.post("/api/mutex/acquire")
 def api_mutex_acquire(body: MutexBody, authorization: str | None = Header(default=None)):
     user = actor_from(authorization, write=True)
+    conn = db()
     try:
-        return mutex.acquire(db(), body.lock_name, user["login_name"])
+        result = mutex.acquire(conn, body.lock_name, user["login_name"])
+        conn.commit()
+        return result
     except Exception as e:
+        conn.rollback()
+        # 争用落败的 lost 痕迹仍需留痕，单独成事务提交
+        try:
+            conn.commit()
+        except Exception:
+            conn.rollback()
         raise map_err(e) from e
 
 
 @app.post("/api/mutex/release")
 def api_mutex_release(body: MutexBody, authorization: str | None = Header(default=None)):
     user = actor_from(authorization, write=True)
+    conn = db()
     try:
-        return mutex.release(db(), body.lock_name, user["login_name"])
+        result = mutex.release(conn, body.lock_name, user["login_name"])
+        conn.commit()
+        return result
     except Exception as e:
+        conn.rollback()
         raise map_err(e) from e
 
 

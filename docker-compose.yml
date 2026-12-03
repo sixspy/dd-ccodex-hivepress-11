@@ -1,3 +1,5 @@
+﻿name: hivepress-11
+
 services:
   hivepress:
     build: .
@@ -7,3 +9,8 @@ services:
       - ./data:/data
     environment:
       HIVEPRESS_DB: /data/hivepress.db
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:13040/api/meta')"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
